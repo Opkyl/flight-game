@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Courier 《云端邮差》 — a sunset delivery flight</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E✈️%3C/text%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #232052; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #fff6e8; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+  .panel {
+    background: linear-gradient(160deg, rgba(30,20,58,0.78), rgba(46,24,64,0.66));
+    border: 1px solid rgba(255,214,150,0.45);
+    border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(10,4,30,0.45), inset 0 0 18px rgba(255,170,90,0.08);
+    backdrop-filter: blur(3px);
+  }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud-score-box { position: absolute; top: 16px; left: 18px; padding: 10px 16px 12px; min-width: 196px; }
+  #hud-score-box .label { font-size: 11px; letter-spacing: 3px; color: #ffcf8f; font-weight: 700; }
+  #hud-score { font-size: 38px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums;
+               text-shadow: 0 0 14px rgba(255,180,80,0.55); }
+  #hud-parcels { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+  #hud-parcels::before { content: "📦"; font-size: 15px; margin-right: 2px; }
+  .pip { width: 17px; height: 17px; border-radius: 50%; border: 2px solid rgba(255,230,190,0.55);
+         background: rgba(255,255,255,0.08); }
+  .pip.done { background: #ffd166; border-color: #ffe9bd; box-shadow: 0 0 9px rgba(255,205,90,0.8); }
+  .pip.perfect { background: #7dffb0; border-color: #d2ffe0; box-shadow: 0 0 11px rgba(110,255,170,0.95); }
+
+  #hud-compass-box { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); padding: 4px 10px 2px; }
+  #hud-warning { position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+                 font-weight: 800; letter-spacing: 2px; font-size: 17px; color: #ffb0a0;
+                 text-shadow: 0 2px 10px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.2s; }
+  #hud-warning.show { opacity: 1; animation: blink 0.9s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.35; } }
+
+  #hud-timer-box { position: absolute; top: 16px; right: 18px; padding: 10px 16px 12px; text-align: right; }
+  #hud-timer-box .label { font-size: 11px; letter-spacing: 3px; color: #ffcf8f; font-weight: 700; }
+  #hud-timer { font-size: 38px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums;
+               text-shadow: 0 0 14px rgba(255,180,80,0.55); }
+  #mute-btn { pointer-events: auto; margin-top: 4px; background: rgba(255,214,150,0.14); color: #ffeeda;
+              border: 1px solid rgba(255,214,150,0.5); border-radius: 8px; padding: 3px 10px;
+              font-size: 14px; cursor: pointer; }
+  #mute-btn:hover { background: rgba(255,214,150,0.3); }
+
+  #hud-instruments { position: absolute; left: 18px; bottom: 18px; padding: 12px 16px;
+                     display: flex; gap: 18px; align-items: center; }
+  .gauge .label { font-size: 11px; letter-spacing: 3px; color: #ffcf8f; font-weight: 700; }
+  .gauge .value { font-size: 44px; font-weight: 800; line-height: 1.02; font-variant-numeric: tabular-nums;
+                  text-shadow: 0 0 16px rgba(255,180,80,0.6); }
+  .gauge .unit { font-size: 14px; color: #ffd9a8; font-weight: 700; margin-left: 3px; }
+
+  #hud-status { position: absolute; right: 18px; bottom: 18px; padding: 12px 16px; width: 248px; }
+  #hud-status .label { font-size: 11px; letter-spacing: 3px; color: #ffcf8f; font-weight: 700;
+                       display: flex; justify-content: space-between; }
+  #hud-fuel-track { height: 16px; border-radius: 8px; background: rgba(255,255,255,0.14);
+                    border: 1px solid rgba(255,230,190,0.4); overflow: hidden; margin: 5px 0 10px; }
+  #hud-fuel-fill { height: 100%; width: 100%; border-radius: 8px;
+                   background: linear-gradient(90deg, #ffb84d, #ffd166); transition: width 0.2s linear; }
+  #hud-fuel-fill.mid { background: linear-gradient(90deg, #ff8f52, #ffb84d); }
+  #hud-fuel-fill.low { background: linear-gradient(90deg, #e64545, #ff8f52); }
+  #hud-hull { font-size: 24px; letter-spacing: 6px; color: #ff7d8a; text-shadow: 0 0 10px rgba(255,90,110,0.7); }
+  #hud-hull .lost { color: rgba(255,255,255,0.22); text-shadow: none; }
+
+  #hud-banner { position: absolute; top: 21%; left: 50%; transform: translateX(-50%) scale(0.92);
+                text-align: center; opacity: 0; transition: opacity 0.18s, transform 0.18s; }
+  #hud-banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  #hud-banner-title { font-size: 46px; font-weight: 900; letter-spacing: 2px;
+                      text-shadow: 0 3px 0 rgba(90,30,60,0.55), 0 6px 26px rgba(0,0,0,0.55); }
+  #hud-banner-sub { font-size: 19px; font-weight: 700; color: #ffeeda; letter-spacing: 1px;
+                    text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
+
+  #hud-arrow { position: absolute; top: 0; left: 0; margin: -26px 0 0 -26px; width: 52px; text-align: center;
+               opacity: 0; transition: opacity 0.2s; }
+  #hud-arrow.show { opacity: 1; }
+  #hud-arrow .arrow-head { font-size: 34px; color: #ffd166; line-height: 1;
+                           text-shadow: 0 0 14px rgba(255,190,70,0.9), 0 2px 6px rgba(0,0,0,0.6); }
+  #hud-arrow-dist { font-size: 14px; font-weight: 800; color: #ffeeda; text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
+
+  #flash { position: fixed; inset: 0; background: radial-gradient(circle, transparent 40%, rgba(230,50,50,0.55));
+           opacity: 0; pointer-events: none; transition: opacity 0.45s; }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+             flex-direction: column; text-align: center; z-index: 5; }
+  .overlay.show { display: flex; }
+  .card { padding: 34px 52px 30px; max-width: 720px; }
+  h1.title { font-family: Georgia, "Times New Roman", serif; font-size: 76px; letter-spacing: 4px;
+             color: #ffe9bd; text-shadow: 0 4px 0 rgba(140,50,70,0.6), 0 10px 38px rgba(0,0,0,0.6); }
+  .subtitle { font-size: 21px; letter-spacing: 6px; color: #ffd9a8; font-weight: 700; margin: 2px 0 14px;
+              text-shadow: 0 2px 12px rgba(0,0,0,0.7); }
+  .story { font-size: 17px; line-height: 1.55; color: #fff2df; text-shadow: 0 2px 10px rgba(0,0,0,0.75);
+           max-width: 640px; margin: 0 auto 18px; }
+  .keys { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 22px; }
+  .key { background: rgba(30,20,58,0.72); border: 1px solid rgba(255,214,150,0.5); border-radius: 10px;
+         padding: 7px 13px; font-size: 14px; font-weight: 700; }
+  .key b { color: #ffd166; }
+  .big-btn { pointer-events: auto; font-size: 23px; font-weight: 900; letter-spacing: 2px; color: #4a2408;
+             background: linear-gradient(180deg, #ffe3a1, #ffb84d); border: none; border-radius: 14px;
+             padding: 14px 44px; cursor: pointer; box-shadow: 0 8px 26px rgba(255,160,60,0.45); }
+  .big-btn:hover { filter: brightness(1.07); }
+  .hint { margin-top: 12px; font-size: 14px; color: #ffe0ba; text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+
+  h2.end-title { font-family: Georgia, serif; font-size: 56px; letter-spacing: 3px; color: #ffe9bd;
+                 text-shadow: 0 4px 0 rgba(140,50,70,0.6), 0 10px 34px rgba(0,0,0,0.6); }
+  .grade { font-size: 92px; font-weight: 900; color: #ffd166; line-height: 1;
+           text-shadow: 0 0 34px rgba(255,190,70,0.75); }
+  .stats { margin: 14px auto 20px; font-size: 18px; line-height: 1.75; text-align: left; width: 340px;
+           font-variant-numeric: tabular-nums; }
+  .stats .row { display: flex; justify-content: space-between; border-bottom: 1px dashed rgba(255,220,170,0.3); }
+  .stats .total { font-size: 24px; font-weight: 900; color: #ffd166; border-bottom: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="hud-score-box" class="panel">
+    <div class="label">SCORE</div>
+    <div id="hud-score">0</div>
+    <div id="hud-parcels"></div>
+  </div>
+  <div id="hud-compass-box" class="panel"><canvas id="hud-compass" width="380" height="36"></canvas></div>
+  <div id="hud-warning"></div>
+  <div id="hud-timer-box" class="panel">
+    <div class="label">FLIGHT TIME</div>
+    <div id="hud-timer">0:00</div>
+    <button id="mute-btn" title="Mute (M)">🔊 Sound on</button>
+  </div>
+  <div id="hud-instruments" class="panel">
+    <canvas id="hud-horizon" width="92" height="92"></canvas>
+    <div class="gauge"><div class="label">ALTITUDE</div><div class="value"><span id="hud-alt">95</span><span class="unit">m</span></div></div>
+    <div class="gauge"><div class="label">SPEED</div><div class="value"><span id="hud-spd">202</span><span class="unit">km/h</span></div></div>
+    <div class="gauge"><div class="label">HEADING</div><div class="value"><span id="hud-hdg">000</span><span class="unit">°</span></div></div>
+  </div>
+  <div id="hud-status" class="panel">
+    <div class="label"><span>FUEL</span><span id="hud-fuel-text">100%</span></div>
+    <div id="hud-fuel-track"><div id="hud-fuel-fill"></div></div>
+    <div class="label"><span>HULL</span></div>
+    <div id="hud-hull"></div>
+  </div>
+  <div id="hud-banner"><div id="hud-banner-title"></div><div id="hud-banner-sub"></div></div>
+  <div id="hud-arrow"><div class="arrow-head">▲</div><div id="hud-arrow-dist"></div></div>
+</div>
+<div id="flash"></div>
+
+<div id="title-screen" class="overlay show">
+  <h1 class="title">SKY COURIER</h1>
+  <div class="subtitle">《 云 端 邮 差 》</div>
+  <p class="story">Dusk is falling over the archipelago and eight parcels still wait for their
+    island homes. Thread every glowing ring before your fuel runs dry — centre a ring for a
+    <b>perfect</b> bonus, mind the peaks, and bring the little red plane home to the far runway.</p>
+  <div class="keys">
+    <span class="key"><b>A / D</b> or <b>◀ ▶</b> bank</span>
+    <span class="key"><b>W / S</b> or <b>▲ ▼</b> climb · dive</span>
+    <span class="key"><b>Shift</b> boost</span>
+    <span class="key"><b>Space</b> brake</span>
+    <span class="key"><b>Mouse hold</b> steer</span>
+    <span class="key"><b>P</b> pause</span>
+    <span class="key"><b>M</b> mute</span>
+  </div>
+  <button id="start-btn" class="big-btn">✈ &nbsp;TAKE OFF</button>
+  <div class="hint">or press Enter — follow the golden arrow to the next ring</div>
+</div>
+
+<div id="end-screen" class="overlay">
+  <div class="card panel">
+    <h2 class="end-title" id="end-title">ALL PARCELS DELIVERED</h2>
+    <div class="grade" id="end-grade">S</div>
+    <div class="stats" id="end-stats"></div>
+    <button id="again-btn" class="big-btn">↻ &nbsp;FLY AGAIN</button>
+    <div class="hint">or press R</div>
+  </div>
+</div>
+
+<div id="pause-screen" class="overlay">
+  <div class="card panel">
+    <h2 class="end-title">PAUSED</h2>
+    <p class="story">The evening round waits for no one — well, except now.</p>
+    <button id="resume-btn" class="big-btn">▶ &nbsp;RESUME</button>
+    <div class="hint">or press P</div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
